@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RHTalent — Dashboard de Candidaturas</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/msal.js/3.14.0/msal-browser.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#F7F5F2; --surface:#FFFFFF; --surface2:#F0EDE8;
+  --border:#E2DDD7; --text-primary:#1A1714; --text-secondary:#6B6560;
+  --text-muted:#A09890; --accent:#1A3A2A; --accent-light:#E8F0EB;
+  --blue:#1B4F8A; --blue-light:#E8EFF7;
+  --amber:#B5620A; --amber-light:#FBF0E6;
+  --purple:#5C3D8F; --purple-light:#EEE8F7;
+  --green:#0F6E56; --green-light:#E3F2EC;
+  --red:#B91C1C; --red-light:#FEE2E2;
+  --radius:12px; --radius-sm:8px;
+}
+body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text-primary); min-height:100vh; padding:2rem; }
+
+/* ── SETUP GUIDE ── */
+#setup-guide {
+  max-width:680px; margin:0 auto;
+}
+.guide-header { display:flex; align-items:center; gap:14px; margin-bottom:2rem; }
+.guide-logo { width:48px; height:48px; background:var(--accent); border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.guide-logo svg { width:26px; height:26px; fill:none; stroke:#fff; stroke-width:2; }
+.guide-header h1 { font-family:'DM Serif Display',serif; font-size:22px; font-weight:400; }
+.guide-header p { font-size:13px; color:var(--text-secondary); margin-top:3px; }
+.step-card {
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+  padding:20px 22px; margin-bottom:12px;
+}
+.step-num {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:24px; height:24px; border-radius:50%; background:var(--accent);
+  color:#fff; font-size:12px; font-weight:600; margin-right:8px; flex-shrink:0;
+}
+.step-title { display:flex; align-items:center; font-size:14px; font-weight:500; margin-bottom:10px; }
+.step-body { font-size:13px; color:var(--text-secondary); line-height:1.75; }
+.code-block {
+  background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius-sm);
+  padding:10px 14px; font-family:monospace; font-size:12px; color:var(--text-primary);
+  margin:10px 0; word-break:break-all; line-height:1.6;
+}
+.code-block span.hl { color:var(--blue); font-weight:600; }
+.inline-code { font-family:monospace; font-size:12px; background:var(--surface2); padding:2px 6px; border-radius:4px; color:var(--accent); }
+.warning-box {
+  background:var(--amber-light); border:1px solid #f0c070; border-radius:var(--radius-sm);
+  padding:12px 14px; font-size:13px; color:var(--amber); margin:10px 0; line-height:1.6;
+}
+.info-box {
+  background:var(--blue-light); border:1px solid #b0cce8; border-radius:var(--radius-sm);
+  padding:12px 14px; font-size:13px; color:var(--blue); margin:10px 0; line-height:1.6;
+}
+.success-box {
+  background:var(--green-light); border:1px solid #9fd4c4; border-radius:var(--radius-sm);
+  padding:12px 14px; font-size:13px; color:var(--green); margin:10px 0;
+}
+.btn-primary {
+  display:inline-flex; align-items:center; gap:8px;
+  background:var(--accent); color:#fff; border:none;
+  padding:11px 24px; border-radius:var(--radius-sm);
+  font-family:'DM Sans',sans-serif; font-size:13px; font-weight:500;
+  cursor:pointer; transition:opacity .2s; text-decoration:none;
+}
+.btn-primary:hover { opacity:.85; }
+.btn-secondary {
+  display:inline-flex; align-items:center; gap:8px;
+  background:none; color:var(--text-secondary); border:1px solid var(--border);
+  padding:9px 18px; border-radius:var(--radius-sm);
+  font-family:'DM Sans',sans-serif; font-size:13px;
+  cursor:pointer; transition:background .15s;
+}
+.btn-secondary:hover { background:var(--surface2); }
+.btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
+
+/* ── LOGIN ── */
+#login-screen {
+  display:none; flex-direction:column; align-items:center; justify-content:center;
+  min-height:80vh; gap:1.5rem; text-align:center;
+}
+#login-screen h1 { font-family:'DM Serif Display',serif; font-size:26px; font-weight:400; }
+#login-screen p { font-size:14px; color:var(--text-secondary); max-width:400px; line-height:1.7; }
+.btn-logout { font-size:12px; color:var(--text-muted); background:none; border:none; cursor:pointer; text-decoration:underline; }
+
+/* ── LOADING ── */
+#loading-screen {
+  display:none; flex-direction:column; align-items:center; justify-content:center;
+  min-height:60vh; gap:1rem;
+}
+.spinner { width:34px; height:34px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+#loading-screen p { font-size:14px; color:var(--text-secondary); }
+
+/* ── ERROR ── */
+#error-screen {
+  display:none; flex-direction:column; align-items:center;
+  min-height:50vh; gap:1rem; padding-top:3rem;
+}
+.error-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:24px; max-width:640px; width:100%; }
+.error-card h2 { font-size:16px; font-weight:500; color:var(--red); margin-bottom:8px; }
+.error-card p { font-size:13px; color:var(--text-secondary); line-height:1.7; margin-bottom:12px; }
+.error-code { font-size:12px; font-family:monospace; color:var(--text-muted); background:var(--surface2); padding:10px 12px; border-radius:var(--radius-sm); word-break:break-all; }
+.diag-item { display:flex; align-items:flex-start; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); font-size:13px; }
+.diag-item:last-child { border-bottom:none; }
+.diag-icon { width:18px; height:18px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; flex-shrink:0; margin-top:1px; }
+.diag-ok { background:#dcfce7; color:#166534; }
+.diag-fail { background:#fee2e2; color:#991b1b; }
+.diag-warn { background:#fef9c3; color:#854d0e; }
+
+/* ── DASHBOARD ── */
+#dashboard { display:none; }
+.page-header { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:2rem; gap:1rem; }
+.logo-mark { width:46px; height:46px; background:var(--accent); border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.logo-mark svg { width:24px; height:24px; fill:none; stroke:#fff; stroke-width:2; }
+.page-title-wrap { display:flex; align-items:center; gap:12px; }
+.page-title h1 { font-family:'DM Serif Display',serif; font-size:23px; font-weight:400; }
+.page-title p { font-size:13px; color:var(--text-secondary); margin-top:3px; }
+.header-right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+.header-meta { font-size:12px; color:var(--text-muted); text-align:right; line-height:1.6; }
+.user-pill { display:flex; align-items:center; gap:6px; background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:4px 10px 4px 6px; font-size:12px; color:var(--text-secondary); }
+.user-avatar { width:22px; height:22px; border-radius:50%; background:var(--accent-light); color:var(--accent); font-size:10px; font-weight:600; display:flex; align-items:center; justify-content:center; }
+.kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:1.5rem; }
+.kpi { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:18px 20px; position:relative; overflow:hidden; animation:fadeUp .4s ease both; }
+.kpi-accent { position:absolute; top:0; left:0; width:4px; height:100%; border-radius:12px 0 0 12px; }
+.kpi-label { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:8px; }
+.kpi-value { font-family:'DM Serif Display',serif; font-size:36px; line-height:1; color:var(--text-primary); }
+.kpi-sub { font-size:12px; color:var(--text-secondary); margin-top:5px; }
+.charts-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+.chart-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; animation:fadeUp .4s ease both; }
+.chart-card.full { grid-column:1/-1; }
+.section-title { font-family:'DM Serif Display',serif; font-size:16px; font-weight:400; margin-bottom:3px; }
+.section-sub { font-size:12px; color:var(--text-muted); margin-bottom:14px; }
+.legend { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+.legend-item { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--text-secondary); }
+.legend-dot { width:10px; height:10px; border-radius:3px; flex-shrink:0; }
+.table-wrapper { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+thead th { font-size:11px; font-weight:500; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--border); padding:8px 12px; text-align:left; }
+tbody tr { border-bottom:1px solid var(--border); transition:background .15s; }
+tbody tr:last-child { border-bottom:none; }
+tbody tr:hover { background:var(--surface2); }
+tbody td { padding:10px 12px; }
+.badge { display:inline-block; font-size:11px; padding:3px 9px; border-radius:20px; }
+.refresh-btn { background:none; border:1px solid var(--border); border-radius:var(--radius-sm); padding:6px 12px; font-size:12px; color:var(--text-secondary); cursor:pointer; font-family:'DM Sans',sans-serif; transition:background .15s; }
+.refresh-btn:hover { background:var(--surface2); }
+.page-footer { margin-top:2rem; padding-top:1.5rem; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+.page-footer p { font-size:12px; color:var(--text-muted); }
+.footer-logo { font-family:'DM Serif Display',serif; font-size:14px; color:var(--text-secondary); }
+@keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+@media(max-width:900px){.kpi-grid{grid-template-columns:repeat(2,1fr)}.charts-grid{grid-template-columns:1fr}.chart-card.full{grid-column:1}}
+@media(max-width:600px){body{padding:1rem}.page-header{flex-direction:column}.header-right{align-items:flex-start}}
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════
+  ⚙  CONFIGURAÇÃO — edita apenas este bloco
+════════════════════════════════════════════ -->
+<script>
+const CONFIG = {
+  /* ── 1. Azure AD ─────────────────────────────────────────────────────── */
+  CLIENT_ID : "e57db96b-38aa-44f4-b0b9-1a46b15a5dd8",   // App registration → Application (client) ID
+  TENANT_ID : "e3bf2ca0-8f43-49eb-bb2d-89553bc76810",   // Azure AD → Directory (tenant) ID
+
+  /* ── 2. SharePoint ───────────────────────────────────────────────────── */
+  SHAREPOINT_HOST : "aliancavinhos.sharepoint.com",
+  SITE_PATH       : "/sites/RHTalent",       // caminho do site
+  LIST_NAME       : "Candidaturas",          // nome EXATO da lista (sensível a maiúsculas)
+
+  /* ── 3. Campos da lista ──────────────────────────────────────────────── */
+  /* Abre a lista → Definições → Colunas e copia o "Nome Interno" de cada campo */
+  FIELDS: {
+    nome        : "Title",               // nome do candidato
+    funcao      : "Funcao",              // função / vaga
+    area        : "Area",                // área funcional
+    estado      : "Estado",              // estado do processo
+    fonte       : "Fonte",               // fonte de recrutamento
+    data        : "DataCandidatura",     // data ISO 8601
+    localizacao : "Localizacao",         // localização
+  }
+};
+/* ─────────────────────────────────────────────────────────────────────── */
+</script>
+
+<!-- ══ SETUP GUIDE ══ -->
+<div id="setup-guide">
+  <div class="guide-header">
+    <div class="guide-logo"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0"/></svg></div>
+    <div class="page-title">
+      <h1>RHTalent — Configuração inicial</h1>
+      <p>Segue os 3 passos abaixo para ligar ao SharePoint</p>
+    </div>
+  </div>
+
+  <div class="step-card">
+    <div class="step-title"><span class="step-num">1</span> Registar app no Azure AD <span style="font-size:11px;color:var(--text-muted);margin-left:8px;font-weight:400">~5 min</span></div>
+    <div class="step-body">
+      Vai ao <strong>portal.azure.com</strong> → <em>Azure Active Directory → App registrations → New registration</em>
+      <br><br>
+      Preenche:
+      <ul style="margin:8px 0 8px 18px;line-height:2">
+        <li><strong>Name:</strong> RHTalent Dashboard</li>
+        <li><strong>Redirect URI:</strong> tipo <em>Single-page application (SPA)</em> → URL desta página no SharePoint</li>
+      </ul>
+      Depois vai a <em>API permissions → Add → Microsoft Graph → Delegated</em> e adiciona:
+      <div class="code-block"><span class="hl">Sites.Read.All</span>    (Microsoft Graph — Delegated)</div>
+      Clica em <strong>Grant admin consent</strong>.
+      <br><br>
+      Copia os dois valores que precisas:
+      <div class="code-block">
+        Application (client) ID → <span class="hl">CLIENT_ID</span><br>
+        Directory (tenant) ID   → <span class="hl">TENANT_ID</span>
+      </div>
+    </div>
+    <div class="btn-row">
+      <a class="btn-primary" href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade" target="_blank">Abrir Azure Portal ↗</a>
+    </div>
+  </div>
+
+  <div class="step-card">
+    <div class="step-title"><span class="step-num">2</span> Editar este ficheiro HTML</div>
+    <div class="step-body">
+      Abre o ficheiro HTML num editor de texto (Notepad, VS Code, etc.) e substitui os valores no bloco <span class="inline-code">CONFIG</span> no início do ficheiro:
+      <div class="code-block">
+        CLIENT_ID : "<span class="hl">xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</span>",<br>
+        TENANT_ID : "<span class="hl">xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</span>",<br>
+        LIST_NAME : "<span class="hl">Candidaturas</span>",
+      </div>
+
+      <div class="warning-box">
+        <strong>Nome dos campos:</strong> o nome interno das colunas SharePoint pode ser diferente do nome visível. Para confirmar, vai à lista → <em>Definições da lista → Colunas</em> → clica numa coluna e copia o valor de <strong>Nome Interno</strong> (Field= no URL).
+      </div>
+
+      Para descobrir os campos da tua lista automaticamente, abre esta URL no browser (substitui pelo URL do teu site):
+      <div class="code-block">https://aliancavinhos.sharepoint.com/sites/RHTalent/_api/web/lists/getbytitle('<span class="hl">Candidaturas</span>')/fields?$select=InternalName,Title&$top=100</div>
+    </div>
+  </div>
+
+  <div class="step-card">
+    <div class="step-title"><span class="step-num">3</span> Publicar no SharePoint</div>
+    <div class="step-body">
+      <ol style="margin-left:18px;line-height:2.2">
+        <li>Faz upload do ficheiro HTML para a biblioteca de documentos do site RHTalent</li>
+        <li>Edita a página onde queres mostrar o dashboard</li>
+        <li>Adiciona a <strong>Web Part "Incorporar"</strong> → cola o URL do ficheiro</li>
+      </ol>
+      <div class="info-box">
+        A primeira vez que abrires o dashboard, o browser vai pedir login com conta Microsoft 365. Depois fica autenticado automaticamente (SSO).
+      </div>
+      <div class="success-box">
+        ✓ Após configurado, os dados atualizam em tempo real sempre que a página é aberta ou clicares em "Atualizar".
+      </div>
+    </div>
+  </div>
+
+  <div style="text-align:center;margin-top:1.5rem">
+    <button class="btn-primary" onclick="startDemoMode()">
+      Ver dashboard com dados de demonstração
+    </button>
+    <p style="font-size:12px;color:var(--text-muted);margin-top:10px">Os dados reais serão carregados após configuração completa.</p>
+  </div>
+</div>
+
+<!-- ══ LOGIN ══ -->
+<div id="login-screen">
+  <div class="guide-logo" style="width:60px;height:60px;border-radius:14px">
+    <svg viewBox="0 0 24 24" style="width:30px;height:30px"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0"/></svg>
+  </div>
+  <h1>RHTalent · Dashboard de Candidaturas</h1>
+  <p>Inicia sessão com a tua conta Microsoft 365 para ver os dados em tempo real.</p>
+  <button class="btn-primary" onclick="signIn()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    Iniciar sessão com Microsoft 365
+  </button>
+  <button class="btn-secondary" onclick="startDemoMode()" style="margin-top:4px">Ver modo demonstração</button>
+</div>
+
+<!-- ══ LOADING ══ -->
+<div id="loading-screen">
+  <div class="spinner"></div>
+  <p id="loading-msg">A carregar dados…</p>
+</div>
+
+<!-- ══ ERROR ══ -->
+<div id="error-screen">
+  <div class="error-card">
+    <h2 id="err-title">Erro ao carregar dados</h2>
+    <p id="err-msg">Não foi possível aceder à lista SharePoint.</p>
+    <div class="error-code" id="err-detail" style="display:none"></div>
+
+    <div style="margin-top:16px">
+      <div style="font-size:12px;font-weight:500;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:10px">Diagnóstico</div>
+      <div id="diag-list"></div>
+    </div>
+
+    <div class="btn-row" style="margin-top:16px">
+      <button class="btn-primary" onclick="signIn()">Tentar novamente</button>
+      <button class="btn-secondary" onclick="startDemoMode()">Modo demonstração</button>
+      <button class="btn-secondary" onclick="showScreen('setup')">Ver guia de configuração</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ DASHBOARD ══ -->
+<div id="dashboard">
+  <div id="demo-banner" style="display:none;background:var(--amber-light);border:1px solid #f0c070;border-radius:var(--radius-sm);padding:10px 16px;font-size:13px;color:var(--amber);margin-bottom:1.5rem">
+    <strong>Modo demonstração</strong> — dados fictícios. <a href="#" onclick="showScreen('setup');return false" style="color:var(--amber)">Configura o acesso real ao SharePoint →</a>
+  </div>
+
+  <div class="page-header">
+    <div class="page-title-wrap">
+      <div class="logo-mark">
+        <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0"/></svg>
+      </div>
+      <div class="page-title">
+        <h1>Dashboard de Candidaturas</h1>
+        <p id="dash-source">RHTalent · Lista SharePoint · dados em tempo real</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="user-pill">
+        <div class="user-avatar" id="user-initials">RH</div>
+        <span id="user-name">—</span>
+        <button class="btn-logout" onclick="signOut()" style="margin-left:4px">sair</button>
+      </div>
+      <div class="header-meta">
+        Atualizado: <span id="last-update">—</span><br>
+        <button class="refresh-btn" onclick="loadData()" style="margin-top:4px">↻ Atualizar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div class="kpi-accent" style="background:var(--accent)"></div><div class="kpi-label">Total candidatos</div><div class="kpi-value" id="kpi-total">—</div><div class="kpi-sub" id="kpi-sub">a carregar…</div></div>
+    <div class="kpi"><div class="kpi-accent" style="background:var(--blue)"></div><div class="kpi-label">Em análise</div><div class="kpi-value" id="kpi-analise">—</div><div class="kpi-sub">candidaturas ativas</div></div>
+    <div class="kpi"><div class="kpi-accent" style="background:var(--green)"></div><div class="kpi-label">Em entrevista</div><div class="kpi-value" id="kpi-entrevista">—</div><div class="kpi-sub">em processo ativo</div></div>
+    <div class="kpi"><div class="kpi-accent" style="background:var(--amber)"></div><div class="kpi-label">Este mês</div><div class="kpi-value" id="kpi-mes">—</div><div class="kpi-sub">novas candidaturas</div></div>
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="section-title">Estado das candidaturas</div>
+      <div class="section-sub">Distribuição por fase do processo</div>
+      <div class="legend" id="leg-estado"></div>
+      <div style="position:relative;height:200px"><canvas id="cEstado"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="section-title">Área funcional</div>
+      <div class="section-sub">Candidatos por área</div>
+      <div class="legend" id="leg-area"></div>
+      <div style="position:relative;height:200px"><canvas id="cArea"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="section-title">Fonte de recrutamento</div>
+      <div class="section-sub">Canal de origem</div>
+      <div style="position:relative;height:200px"><canvas id="cFonte"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="section-title">Volume mensal</div>
+      <div class="section-sub">Candidaturas nos últimos 12 meses</div>
+      <div style="position:relative;height:200px"><canvas id="cMensal"></canvas></div>
+    </div>
+  </div>
+
+  <div class="chart-card full" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <div>
+        <div class="section-title">Lista de candidatos</div>
+        <div class="section-sub">Registos da lista <span id="list-name-label">—</span></div>
+      </div>
+      <input id="search-input" type="text" placeholder="Filtrar candidatos…"
+        style="font-family:'DM Sans',sans-serif;font-size:12px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface2);color:var(--text-primary);outline:none;width:220px"
+        oninput="filterTable(this.value)">
+    </div>
+    <div class="table-wrapper">
+      <table id="cand-table">
+        <thead><tr>
+          <th>Nome</th><th>Função / Vaga</th><th>Área</th>
+          <th>Estado</th><th>Fonte</th><th>Data</th><th>Localização</th>
+        </tr></thead>
+        <tbody id="table-body">
+          <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px">A carregar…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer class="page-footer">
+    <p>Dados lidos em tempo real · Lista "<span id="footer-list">—</span>" · SharePoint RHTalent</p>
+    <div class="footer-logo">RHTalent</div>
+  </footer>
+</div>
+
+<!-- ════════════════════════════════════════════
+     LÓGICA
+════════════════════════════════════════════ -->
+<script>
+/* ── Paleta ── */
+const PAL = ['#1B4F8A','#0F6E56','#B5620A','#5C3D8F','#C0522A','#1A6B7A','#7A3B1E','#3B5998','#6B7280'];
+const ESTADO_COL = {'Em análise':'#1B4F8A','Entrevista':'#0F6E56','Aprovado':'#2E7D32','Rejeitado':'#B91C1C','Em espera':'#B5620A','Proposta':'#5C3D8F'};
+const TCC = '#6B6560'; const GCC = '#E2DDD7';
+
+let msal_app = null, token = null, all_items = [], charts = {}, is_demo = false;
+const C = CONFIG; const F = C.FIELDS;
+const configured = !C.CLIENT_ID.includes('COLE') && !C.TENANT_ID.includes('COLE');
+
+/* ── Ecrã inicial ── */
+window.addEventListener('load', () => {
+  if (!configured) { showScreen('setup'); return; }
+  msal_app = new msal.PublicClientApplication({
+    auth: {
+      clientId: C.CLIENT_ID,
+      authority: `https://login.microsoftonline.com/${C.TENANT_ID}`,
+      redirectUri: location.href.split('?')[0].split('#')[0]
+    },
+    cache: { cacheLocation:'sessionStorage', storeAuthStateInCookie:false }
+  });
+  msal_app.initialize().then(() => {
+    const accs = msal_app.getAllAccounts();
+    if (accs.length) { setUser(accs[0]); loadData(); }
+    else showScreen('login');
+  }).catch(e => { showError('Erro MSAL', e.message, []); });
+});
+
+/* ── Auth ── */
+async function signIn() {
+  if (!configured) { startDemoMode(); return; }
+  showScreen('loading'); document.getElementById('loading-msg').textContent = 'A autenticar…';
+  try {
+    const r = await msal_app.loginPopup({ scopes:['Sites.Read.All','User.Read'] });
+    token = r.accessToken; setUser(r.account); loadData();
+  } catch(e) {
+    showError('Erro de autenticação', e.message,
+      [{ ok:false, msg:'Login Microsoft 365 falhou: '+e.message }]);
+  }
+}
+function signOut() {
+  if (msal_app) msal_app.logoutPopup();
+  showScreen('login'); token = null;
+}
+function setUser(acc) {
+  const n = acc.name||acc.username||'Utilizador';
+  document.getElementById('user-name').textContent = n;
+  document.getElementById('user-initials').textContent = n.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();
+}
+async function getToken() {
+  if (token) return token;
+  const accs = msal_app.getAllAccounts();
+  if (!accs.length) throw new Error('Sessão expirada. Faz login novamente.');
+  const r = await msal_app.acquireTokenSilent({ scopes:['Sites.Read.All'], account:accs[0] });
+  return r.accessToken;
+}
+
+/* ── Graph ── */
+async function graphGet(path) {
+  const t = await getToken();
+  const res = await fetch('https://graph.microsoft.com/v1.0'+path, {
+    headers: { Authorization:'Bearer '+t, Accept:'application/json' }
+  });
+  const json = await res.json().catch(()=>({}));
+  if (!res.ok) throw Object.assign(new Error(json.error?.message||'HTTP '+res.status), { status:res.status, code:json.error?.code });
+  return json;
+}
+
+/* ── Descobrir Site ID automaticamente ── */
+async function getSiteId() {
+  const host = C.SHAREPOINT_HOST;
+  const path = C.SITE_PATH;
+  const data = await graphGet(`/sites/${host}:${path}`);
+  return data.id; // formato: "host,siteId,webId"
+}
+
+/* ── Descobrir List ID pelo nome ── */
+async function getListId(siteId) {
+  const data = await graphGet(`/sites/${siteId}/lists?$filter=displayName eq '${encodeURIComponent(C.LIST_NAME)}'&$select=id,displayName`);
+  if (!data.value?.length) {
+    /* tenta listar todas as listas para diagnóstico */
+    const all = await graphGet(`/sites/${siteId}/lists?$select=displayName&$top=50`).catch(()=>({value:[]}));
+    const names = (all.value||[]).map(l=>l.displayName).join(', ');
+    throw Object.assign(new Error(`Lista "${C.LIST_NAME}" não encontrada.`), { lists: names });
+  }
+  return data.value[0].id;
+}
+
+/* ── Fetch todos os itens ── */
+async function fetchItems(siteId, listId) {
+  const fields = Object.values(F).join(',');
+  let items = [], url = `/sites/${siteId}/lists/${listId}/items?$expand=fields($select=${fields})&$top=200`;
+  while (url) {
+    const d = await graphGet(url.replace('https://graph.microsoft.com/v1.0',''));
+    items = items.concat(d.value||[]);
+    url = d['@odata.nextLink']?.replace('https://graph.microsoft.com/v1.0','')||null;
+  }
+  return items.map(i=>i.fields||i);
+}
+
+/* ── Load data ── */
+async function loadData() {
+  if (is_demo) { renderDashboard(all_items); return; }
+  showScreen('loading'); document.getElementById('loading-msg').textContent = 'A ligar ao SharePoint…';
+  const diag = [];
+  try {
+    document.getElementById('loading-msg').textContent = 'A obter ID do site…';
+    const siteId = await getSiteId();
+    diag.push({ok:true, msg:'Site RHTalent encontrado ('+siteId.split(',')[1]+')'});
+
+    document.getElementById('loading-msg').textContent = 'A localizar a lista…';
+    let listId;
+    try {
+      listId = await getListId(siteId);
+      diag.push({ok:true, msg:`Lista "${C.LIST_NAME}" encontrada`});
+    } catch(e) {
+      diag.push({ok:false, msg:e.message+(e.lists?` · Listas disponíveis: ${e.lists}`:'')});
+      throw e;
+    }
+
+    document.getElementById('loading-msg').textContent = 'A carregar registos…';
+    all_items = await fetchItems(siteId, listId);
+    diag.push({ok:true, msg:`${all_items.length} registos carregados`});
+    renderDashboard(all_items);
+
+  } catch(e) {
+    const fixes = [];
+    if (e.status===401||e.status===403) fixes.push({ok:false,msg:'Permissão negada ('+e.status+'). Verifica se Sites.Read.All está concedido no Azure AD.'});
+    if (e.message?.includes('não encontrada')) fixes.push({ok:false,msg:'Verifica o nome exato da lista em CONFIG.LIST_NAME (sensível a maiúsculas).'});
+    showError('Erro ao carregar dados', e.message, [...diag, ...fixes]);
+  }
+}
+
+/* ── Demo mode ── */
+function startDemoMode() {
+  is_demo = true;
+  document.getElementById('demo-banner').style.display='block';
+  document.getElementById('user-name').textContent='Demo';
+  document.getElementById('user-initials').textContent='RH';
+  document.getElementById('dash-source').textContent='Modo demonstração · dados fictícios';
+  const E=['Em análise','Em análise','Em análise','Entrevista','Entrevista','Aprovado','Rejeitado','Em espera','Proposta','Em análise'];
+  const A=['Comercial','Comercial','Turismo','Marketing','Comunicação','Operações','RH','Comercial','Turismo','Marketing'];
+  const FT=['LinkedIn','LinkedIn','Referência','Indeed','Site Bacalhôa','LinkedIn','Referência','Indeed','LinkedIn','Site Bacalhôa'];
+  const N=['Nuno Morais','Tiago Germano','Vanessa Silva','Tomás Salema','Lauro Matos','Katya Rebola','Ana Ferreira','João Costa','Marta Lopes','Pedro Antunes'];
+  const FU=['Diretor Comercial','Gestor Comercial','Coord. Turismo','Marketing Mgr','Customer Care','Comunicação','HR Business Partner','Key Account','Animação Enoturismo','Digital Marketing'];
+  const L=['Lisboa','Torres Vedras','Sesimbra','Lisboa','Lisboa','Estremoz','Porto','Setúbal','Lisboa','Braga'];
+  const now=new Date();
+  all_items = N.map((n,i)=>{
+    const d=new Date(now); d.setDate(d.getDate()-Math.floor(Math.random()*180));
+    return { [F.nome]:n, [F.funcao]:FU[i], [F.area]:A[i], [F.estado]:E[i], [F.fonte]:FT[i], [F.data]:d.toISOString(), [F.localizacao]:L[i] };
+  });
+  renderDashboard(all_items);
+}
+
+/* ── Render ── */
+function renderDashboard(items) {
+  showScreen('dashboard');
+  const now=new Date();
+  document.getElementById('last-update').textContent=now.toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  document.getElementById('footer-list').textContent=C.LIST_NAME;
+  document.getElementById('list-name-label').textContent=C.LIST_NAME;
+
+  /* KPIs */
+  const total=items.length;
+  const em_analise=items.filter(i=>(i[F.estado]||'').toLowerCase().replace('á','a').includes('analise')).length;
+  const em_entrev=items.filter(i=>(i[F.estado]||'').toLowerCase().includes('entrevista')).length;
+  const este_mes=items.filter(i=>{const d=i[F.data]?new Date(i[F.data]):null;return d&&d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();}).length;
+  document.getElementById('kpi-total').textContent=total;
+  document.getElementById('kpi-sub').textContent=total+' registo'+(total!==1?'s':'')+' encontrado'+(total!==1?'s':'');
+  document.getElementById('kpi-analise').textContent=em_analise;
+  document.getElementById('kpi-entrevista').textContent=em_entrev;
+  document.getElementById('kpi-mes').textContent=este_mes;
+
+  /* Contagens */
+  const by=field=>items.reduce((a,i)=>{const v=i[field]||'Não definido';a[v]=(a[v]||0)+1;return a},{});
+  const byEstado=by(F.estado), byArea=by(F.area), byFonte=by(F.fonte);
+
+  /* Charts */
+  doughnut('cEstado','leg-estado',byEstado,Object.keys(byEstado).map((k,i)=>ESTADO_COL[k]||PAL[i%PAL.length]));
+  doughnut('cArea','leg-area',byArea,Object.keys(byArea).map((_,i)=>PAL[i%PAL.length]));
+  barChart('cFonte',byFonte);
+  lineChart('cMensal',items);
+  renderTable(items);
+}
+
+function doughnut(id,legId,data,colors){
+  if(charts[id])charts[id].destroy();
+  const labels=Object.keys(data),vals=Object.values(data);
+  charts[id]=new Chart(document.getElementById(id),{
+    type:'doughnut',
+    data:{labels,datasets:[{data:vals,backgroundColor:colors,borderWidth:0,hoverOffset:5}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{display:false}}}
+  });
+  const el=document.getElementById(legId);
+  if(el)el.innerHTML=labels.map((l,i)=>`<div class="legend-item"><span class="legend-dot" style="background:${colors[i]}"></span>${l} (${vals[i]})</div>`).join('');
+}
+
+function barChart(id,data){
+  if(charts[id])charts[id].destroy();
+  const labels=Object.keys(data),vals=Object.values(data);
+  charts[id]=new Chart(document.getElementById(id),{
+    type:'bar',data:{labels,datasets:[{data:vals,backgroundColor:PAL.slice(0,labels.length),borderRadius:5,borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{font:{size:11},color:TCC},grid:{display:false}},
+              y:{ticks:{font:{size:11},color:TCC,stepSize:1},grid:{color:GCC},beginAtZero:true}}}
+  });
+}
+
+function lineChart(id,items){
+  if(charts[id])charts[id].destroy();
+  const now=new Date(),months=[],counts=[];
+  for(let i=11;i>=0;i--){
+    const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+    months.push(d.toLocaleString('pt-PT',{month:'short',year:'2-digit'}));
+    counts.push(items.filter(x=>{const id=x[F.data]?new Date(x[F.data]):null;return id&&id.getMonth()===d.getMonth()&&id.getFullYear()===d.getFullYear();}).length);
+  }
+  charts[id]=new Chart(document.getElementById(id),{
+    type:'line',
+    data:{labels:months,datasets:[{data:counts,borderColor:'#1A3A2A',backgroundColor:'rgba(26,58,42,.08)',borderWidth:2,pointRadius:3,pointBackgroundColor:'#1A3A2A',fill:true,tension:.35}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{font:{size:10},color:TCC},grid:{display:false}},
+              y:{ticks:{font:{size:10},color:TCC,stepSize:1},grid:{color:GCC},beginAtZero:true}}}
+  });
+}
+
+function renderTable(items){
+  const tb=document.getElementById('table-body');
+  if(!items.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px">Sem registos</td></tr>';return;}
+  tb.innerHTML=items.map(i=>{
+    const est=i[F.estado]||'—',cor=ESTADO_COL[est]||'#888',bg=cor+'18';
+    const dt=i[F.data]?new Date(i[F.data]).toLocaleDateString('pt-PT'):'—';
+    return`<tr>
+      <td style="font-weight:500">${i[F.nome]||'—'}</td>
+      <td>${i[F.funcao]||'—'}</td>
+      <td>${i[F.area]||'—'}</td>
+      <td><span class="badge" style="background:${bg};color:${cor}">${est}</span></td>
+      <td>${i[F.fonte]||'—'}</td>
+      <td>${dt}</td>
+      <td>${i[F.localizacao]||'—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function filterTable(q){
+  renderTable(q.trim()?all_items.filter(i=>Object.values(i).some(v=>String(v).toLowerCase().includes(q.toLowerCase()))):all_items);
+}
+
+/* ── Screens ── */
+function showScreen(name){
+  ['setup-guide','login-screen','loading-screen','error-screen','dashboard'].forEach(id=>{
+    document.getElementById(id).style.display='none';
+  });
+  const map={setup:'setup-guide',login:'login-screen',loading:'loading-screen',error:'error-screen',dashboard:'dashboard'};
+  const el=document.getElementById(map[name]);
+  el.style.display=(name==='loading'||name==='login'||name==='error')?'flex':'block';
+}
+
+function showError(title, msg, diag){
+  showScreen('error');
+  document.getElementById('err-title').textContent=title;
+  document.getElementById('err-msg').textContent=msg||'Erro desconhecido';
+  const dd=document.getElementById('err-detail');
+  if(msg){dd.textContent=msg;dd.style.display='block';}
+  document.getElementById('diag-list').innerHTML=(diag||[]).map(d=>`
+    <div class="diag-item">
+      <span class="diag-icon ${d.ok?'diag-ok':'diag-fail'}">${d.ok?'✓':'✗'}</span>
+      <span style="color:var(--text-secondary)">${d.msg}</span>
+    </div>`).join('');
+}
+</script>
+</body>
+</html>
